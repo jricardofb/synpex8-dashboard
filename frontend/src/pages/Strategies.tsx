@@ -1,6 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Layers, Loader2, Power, Trash2 } from 'lucide-react';
 import { strategiesApi, type Strategy } from '../services/strategies';
+
+const errorMessage = (e: unknown, fallback: string) => {
+  const msg = (e as Error)?.message;
+  if (msg === 'STRATEGY_IN_USE') return 'Estratégia em uso (possui sinais ou rotas).';
+  if (msg === 'STRATEGY_NOT_FOUND') return 'Estratégia não encontrada.';
+  return fallback;
+};
 
 export default function StrategiesPage() {
   const [strategies, setStrategies] = useState<Strategy[]>([]);
@@ -8,38 +15,32 @@ export default function StrategiesPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res: any = await strategiesApi.list();
-      console.log('Resposta da API:', res); // confira o formato no console
-
-      const list = Array.isArray(res)
-        ? res
-        : res?.data ?? res?.strategies ?? res?.items ?? res?.results ?? [];
-
+      const list = await strategiesApi.list();
       setStrategies(Array.isArray(list) ? list : []);
-    } catch {
-      setError('Não foi possível carregar as estratégias.');
+    } catch (e) {
+      setError(errorMessage(e, 'Não foi possível carregar as estratégias.'));
       setStrategies([]);
     } finally {
       setLoading(false);
     }
-  };
-
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const handleToggle = async (id: string) => {
     setBusyId(id);
+    setError(null);
     try {
       const updated = await strategiesApi.toggle(id);
       setStrategies((prev) => prev.map((s) => (s.id === id ? updated : s)));
-    } catch {
-      setError('Falha ao alterar status.');
+    } catch (e) {
+      setError(errorMessage(e, 'Falha ao alterar status.'));
     } finally {
       setBusyId(null);
     }
@@ -48,11 +49,12 @@ export default function StrategiesPage() {
   const handleRemove = async (id: string) => {
     if (!confirm('Excluir esta estratégia?')) return;
     setBusyId(id);
+    setError(null);
     try {
       await strategiesApi.remove(id);
       setStrategies((prev) => prev.filter((s) => s.id !== id));
-    } catch {
-      setError('Falha ao excluir.');
+    } catch (e) {
+      setError(errorMessage(e, 'Falha ao excluir.'));
     } finally {
       setBusyId(null);
     }
@@ -100,12 +102,21 @@ export default function StrategiesPage() {
           <section key={s.id} className="panel strategy-card">
             <div className="strategy-header">
               <strong>{s.name}</strong>
-              <span className={`strategy-badge ${s.enabled ? 'on' : 'off'}`}>
-                {s.enabled ? 'Ativa' : 'Inativa'}
+              <span className={`strategy-badge ${s.isActive ? 'on' : 'off'}`}>
+                {s.isActive ? 'Ativa' : 'Inativa'}
               </span>
             </div>
 
             <p className="strategy-desc">{s.description || 'Sem descrição.'}</p>
+
+            <small className="strategy-meta">
+              {s.mode === 'LIVE' ? 'Live' : 'Dry run'} · risco {s.riskPercent}% · máx.{' '}
+              {s.maxPositions} posições · {s._count?.signals ?? 0} sinais
+            </small>
+
+            {s.symbols?.length > 0 && (
+              <small className="strategy-meta">Ativos: {s.symbols.join(', ')}</small>
+            )}
 
             {s.createdAt && (
               <small className="strategy-date">
@@ -119,12 +130,14 @@ export default function StrategiesPage() {
                 disabled={busyId === s.id}
                 onClick={() => handleToggle(s.id)}
               >
-                <Power size={14} /> {s.enabled ? 'Desativar' : 'Ativar'}
+                {busyId === s.id ? <Loader2 size={14} className="spin" /> : <Power size={14} />}{' '}
+                {s.isActive ? 'Desativar' : 'Ativar'}
               </button>
               <button
                 className="strategy-btn danger"
                 disabled={busyId === s.id}
                 onClick={() => handleRemove(s.id)}
+                title="Excluir"
               >
                 <Trash2 size={14} />
               </button>

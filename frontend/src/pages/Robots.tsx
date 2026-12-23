@@ -3,6 +3,12 @@ import { Bot, Power, Save } from "lucide-react";
 import type { Robot } from "../lib/api";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://172.18.32.1:3000";
+const ADMIN_TOKEN = import.meta.env.VITE_ADMIN_TOKEN;
+
+const authHeaders = (extra: Record<string, string> = {}) => ({
+  Authorization: `Bearer ${ADMIN_TOKEN}`,
+  ...extra,
+});
 
 export default function RobotsPage() {
   const [robots, setRobots] = useState<Robot[]>([]);
@@ -13,7 +19,9 @@ export default function RobotsPage() {
 
   async function load() {
     try {
-      const res = await fetch(`${API_URL}/api/v1/robots`);
+      const res = await fetch(`${API_URL}/api/v1/robots`, {
+        headers: authHeaders(),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       const list: Robot[] = Array.isArray(json) ? json : json.data ?? [];
@@ -31,14 +39,14 @@ export default function RobotsPage() {
     load();
   }, []);
 
-    async function update(rawId: string | number, body: Record<string, unknown>) {
+  async function update(rawId: string | number, body: Record<string, unknown>) {
     const id = String(rawId);
-      setBusy(id);
+    setBusy(id);
 
     try {
       const res = await fetch(`${API_URL}/api/v1/robots/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       if (!res.ok) {

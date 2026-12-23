@@ -30,7 +30,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const dashboard = useApi<DashboardSummary>('/api/v1/dashboard/summary');
+  const dashboard = useApi<DashboardSummary>("/api/v1/dashboard/summary", 10_000);
   const robotsRes = useApi<Robot[] | { data: Robot[] }>("/api/v1/robots", 10_000);
   const robots: Robot[] = Array.isArray(robotsRes.data)
     ? robotsRes.data

@@ -7,10 +7,10 @@ import { PrismaMasterSignalStore } from './signals/masterSignalStore.js';
 import { validateMasterSecretEncryptionKey } from './signals/security.js';
 import type { SignalRedis } from './signals/receiveMasterSignal.js';
 import { createSignalApi } from './http/signalApi.js';
+import { adminAuthHook } from './http/adminAuth.js';
 import { dashboardRoutes } from './http/dashboard.routes.js';
 import { accountsRoutes } from './http/accounts.routes.js';
 import { strategyRoutes } from './http/strategy.routes.js';
-
 
 const apiEnvSchema = z.object({
   DATABASE_URL: z
@@ -21,6 +21,7 @@ const apiEnvSchema = z.object({
     }),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   MASTER_SECRET_ENCRYPTION_KEY: z.string().min(1),
+  ADMIN_TOKEN: z.string().min(32, 'ADMIN_TOKEN precisa ter pelo menos 32 caracteres'),
   HOST: z.string().min(1).default('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   SIGNAL_SIGNATURE_MAX_AGE_MS: z.coerce.number().int().positive().default(60_000),
@@ -47,7 +48,6 @@ async function startApi(): Promise<void> {
     enableOfflineQueue: false,
   });
 
-  // Listener temporário até o app existir (evita crash por 'error' sem handler)
   const earlyErrorHandler = (err: Error) =>
     process.stderr.write(`Redis error (startup): ${err.message}\n`);
   redisClient.on('error', earlyErrorHandler);
@@ -82,6 +82,9 @@ async function startApi(): Promise<void> {
       await Promise.allSettled([prisma.$disconnect(), redisClient.quit()]);
     });
 
+    // Autenticação admin: antes das rotas
+    app.addHook('onRequest', adminAuthHook(config.ADMIN_TOKEN));
+
     await app.register(dashboardRoutes, { prisma, redisClient });
     await app.register(accountsRoutes, { prisma });
     await app.register(strategyRoutes, { prisma });
@@ -89,7 +92,6 @@ async function startApi(): Promise<void> {
     await app.ready();
     console.log(app.printRoutes());
     await app.listen({ host: config.HOST, port: config.PORT });
-
   } catch (err) {
     if (app) await app.close().catch(() => undefined);
     else await Promise.allSettled([prisma.$disconnect(), redisClient.quit()]);

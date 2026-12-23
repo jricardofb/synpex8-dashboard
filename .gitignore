@@ -5,3 +5,5 @@ src/generated/
 
 *.dump
 *.ex5
+
+test_signal.*
